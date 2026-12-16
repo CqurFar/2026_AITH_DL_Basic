@@ -68,6 +68,10 @@ class TrainConfig:
         self.beta = 2.0
         self.recall_target = 0.85
         self.sampler = "weighted"
+        self.label_smoothing = 0.0
+        self.use_swa = False
+        self.swa_start_epoch = 80
+        self.swa_lr = 1e-4
         self.lr_scheduler = "cosine"
         self.warmup_epochs = 5
         self.patience = 15
