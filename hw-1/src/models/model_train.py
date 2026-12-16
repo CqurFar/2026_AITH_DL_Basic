@@ -9,6 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.metrics import average_precision_score
+from torch.optim.swa_utils import SWALR, AveragedModel, update_bn
 
 from src.config import DataConfig, ModelConfig, TrainConfig
 from src.data.data_dataloader import build_dataloaders
@@ -83,6 +84,12 @@ def build_criterion(cfg: TrainConfig, pos_weight: float, device: torch.device) -
     raise ValueError(f"unknown loss: {cfg.loss}")
 
 
+def smooth_targets(y: torch.Tensor, smoothing: float) -> torch.Tensor:
+    if smoothing <= 0:
+        return y
+    return y * (1 - smoothing) + 0.5 * smoothing
+
+
 def train_one_epoch(
     model: nn.Module,
     loader,
@@ -90,6 +97,7 @@ def train_one_epoch(
     optimizer: torch.optim.Optimizer,
     device: torch.device,
     grad_clip: float,
+    smoothing: float,
 ) -> tuple[float, float]:
     model.train()
     running = 0.0
@@ -98,6 +106,7 @@ def train_one_epoch(
     for x, y in loader:
         x = x.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
+        y = smooth_targets(y, smoothing)
         optimizer.zero_grad()
         loss = criterion(model(x), y)
         loss.backward()
@@ -109,12 +118,15 @@ def train_one_epoch(
 
 
 @torch.no_grad()
-def evaluate(model: nn.Module, loader, criterion: nn.Module, device: torch.device):
+def evaluate(
+    model: nn.Module, loader, criterion: nn.Module, device: torch.device, smoothing: float
+):
     model.eval()
     running = 0.0
     for x, y in loader:
         x = x.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
+        y = smooth_targets(y, smoothing)
         running += criterion(model(x), y).item() * x.size(0)
     loss = running / len(loader.dataset)
     y_true, y_prob = predict(model, loader, device)
@@ -188,6 +200,12 @@ def fit(
 
     scheduler, scheduler_kind = build_scheduler(optimizer, train_cfg)
 
+    swa_model = None
+    swa_scheduler = None
+    if train_cfg.use_swa:
+        swa_model = AveragedModel(model)
+        swa_scheduler = SWALR(optimizer, swa_lr=train_cfg.swa_lr)
+
     mlflow.set_tracking_uri(f"sqlite:///{data_cfg.artifacts_dir / 'mlflow.db'}")
     mlflow.set_experiment(experiment_name)
     with mlflow.start_run(run_name=run_dir.name):
@@ -203,9 +221,17 @@ def fit(
         patience_counter = 0
         for epoch in range(start_epoch, train_cfg.num_epochs):
             train_loss, grad_norm = train_one_epoch(
-                model, train_loader, criterion, optimizer, device, train_cfg.grad_clip
+                model,
+                train_loader,
+                criterion,
+                optimizer,
+                device,
+                train_cfg.grad_clip,
+                train_cfg.label_smoothing,
             )
-            val_loss, y_true, y_prob = evaluate(model, val_loader, criterion, device)
+            val_loss, y_true, y_prob = evaluate(
+                model, val_loader, criterion, device, train_cfg.label_smoothing
+            )
             threshold, val_score = select_threshold(
                 y_true, y_prob, train_cfg.threshold_metric, train_cfg.beta, train_cfg.recall_target
             )
@@ -245,21 +271,39 @@ def fit(
                     print("early stopping")
                     break
 
+            if swa_model is not None and epoch >= train_cfg.swa_start_epoch:
+                swa_model.update_parameters(model)
+                swa_scheduler.step()
+
             if scheduler_kind == "cosine":
                 scheduler.step()
             elif scheduler_kind == "plateau":
                 scheduler.step(val_loss)
+
+        swa_path = None
+        if swa_model is not None:
+            update_bn(train_loader, swa_model, device)
+            swa_state = {
+                k.replace("module.", "", 1): v
+                for k, v in swa_model.state_dict().items()
+                if k != "n_averaged"
+            }
+            swa_path = run_dir / "swa.pt"
+            torch.save(swa_state, swa_path)
 
         plot_path = run_dir / "training.png"
         plot_training(history, plot_path)
         save_json(run_dir / "history.json", history)
         mlflow.log_artifact(str(plot_path))
         mlflow.log_artifact(str(best_path))
+        if swa_path is not None:
+            mlflow.log_artifact(str(swa_path))
 
     return {
         "run_dir": run_dir,
         "history": history,
         "best_path": best_path,
+        "swa_path": swa_path,
         "best_score": best_score,
         "device": device,
     }
