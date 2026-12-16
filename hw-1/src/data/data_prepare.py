@@ -11,7 +11,7 @@ from src.config import DataConfig
 
 
 def load_deduplicated(cfg: DataConfig) -> pl.DataFrame:
-    return pl.read_csv(cfg.raw_dir / cfg.raw_filename).unique()
+    return pl.read_csv(cfg.raw_dir / cfg.raw_filename).unique(maintain_order=True)
 
 
 def split(
