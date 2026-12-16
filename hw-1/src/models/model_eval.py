@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from src.config import DataConfig, ModelConfig, TrainConfig
@@ -9,21 +10,24 @@ from src.models.model_mlp import MLP
 from src.utils import get_device, save_json
 
 
+def predict_test(
+    model_cfg: ModelConfig, data_cfg: DataConfig, weights_path: Path
+) -> tuple[np.ndarray, np.ndarray]:
+    device = get_device()
+    _, _, test_loader = build_dataloaders(data_cfg)
+    model = MLP(test_loader.dataset.x.shape[1], model_cfg).to(device)
+    model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
+    return predict(model, test_loader, device)
+
+
 def evaluate_test(
     model_cfg: ModelConfig,
     train_cfg: TrainConfig,
     data_cfg: DataConfig,
-    best_path: Path,
+    weights_path: Path,
     run_dir: Path,
 ) -> dict:
-    device = get_device()
-    _, _, test_loader = build_dataloaders(data_cfg)
-    input_size = test_loader.dataset.x.shape[1]
-
-    model = MLP(input_size, model_cfg).to(device)
-    model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True))
-
-    y_true, y_prob = predict(model, test_loader, device)
+    y_true, y_prob = predict_test(model_cfg, data_cfg, weights_path)
     threshold, _ = select_threshold(
         y_true, y_prob, train_cfg.threshold_metric, train_cfg.beta, train_cfg.recall_target
     )
