@@ -3,13 +3,13 @@ from pathlib import Path
 
 from src.config import DataConfig, ModelConfig, TrainConfig
 from src.data import data_eda, data_get, data_prepare
-from src.models import model_eval, model_train
+from src.models import model_eval, model_experiments, model_train
 
 
 def latest_run_dir(data_cfg: DataConfig) -> Path:
-    runs = sorted((data_cfg.artifacts_dir / "runs").glob("baseline_*"))
+    runs = sorted((data_cfg.artifacts_dir / "runs").glob("improved_*"))
     if not runs:
-        raise FileNotFoundError("no baseline runs found, run train first")
+        raise FileNotFoundError("no improved runs found, run train first")
     return runs[-1]
 
 
@@ -17,7 +17,11 @@ def train() -> dict:
     data_cfg = DataConfig()
     model_cfg = ModelConfig()
     train_cfg = TrainConfig()
-    return model_train.fit(model_cfg, train_cfg, data_cfg, experiment_name="baseline")
+    return model_train.fit(model_cfg, train_cfg, data_cfg, experiment_name="improved")
+
+
+def experiments() -> None:
+    model_experiments.run_experiments(DataConfig(), TrainConfig())
 
 
 def evaluate() -> None:
@@ -45,6 +49,8 @@ def main() -> None:
         data_prepare.main()
     elif command == "train":
         train()
+    elif command == "experiments":
+        experiments()
     elif command == "evaluate":
         evaluate()
     elif command == "run-all":
