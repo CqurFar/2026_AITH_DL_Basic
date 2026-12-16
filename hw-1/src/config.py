@@ -45,7 +45,7 @@ class DataConfig:
 class ModelConfig:
     def __init__(self):
         self.num_labels = 1
-        self.hidden_sizes = [128, 64, 32]
+        self.hidden_sizes = [256, 128, 64]
         self.activation = "leaky_relu"
         self.negative_slope = 0.01
         self.use_batch_norm = True
@@ -67,7 +67,7 @@ class TrainConfig:
         self.threshold_metric = "fbeta"
         self.beta = 2.0
         self.recall_target = 0.85
-        self.sampler = "none"
+        self.sampler = "weighted"
         self.lr_scheduler = "cosine"
         self.warmup_epochs = 5
         self.patience = 15
