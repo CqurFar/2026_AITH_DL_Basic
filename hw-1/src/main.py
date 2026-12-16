@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -37,14 +38,22 @@ def evaluate() -> None:
     model_cfg = ModelConfig()
     train_cfg = TrainConfig()
     run_dir = latest_run_dir(data_cfg)
-    model_eval.evaluate_test(model_cfg, train_cfg, data_cfg, run_dir / "best.pt", run_dir)
+    threshold = json.loads((run_dir / "best.json").read_text())["best_threshold"]
+    model_eval.evaluate_test(
+        model_cfg, train_cfg, data_cfg, run_dir / "best.pt", run_dir, threshold=threshold
+    )
 
 
 def run_all() -> None:
     data_prepare.main()
     result = train()
     model_eval.evaluate_test(
-        ModelConfig(), TrainConfig(), DataConfig(), Path(result["best_path"]), result["run_dir"]
+        ModelConfig(),
+        TrainConfig(),
+        DataConfig(),
+        Path(result["best_path"]),
+        result["run_dir"],
+        threshold=result["best_threshold"],
     )
 
 
