@@ -23,8 +23,10 @@ class MLP(nn.Module):
         in_dim = input_size
         for hidden in cfg.hidden_sizes:
             layers.append(nn.Linear(in_dim, hidden, bias=cfg.bias))
+            if cfg.use_batch_norm and cfg.bn_position == "before":
+                layers.append(nn.BatchNorm1d(hidden))
             layers.append(build_activation(cfg.activation, cfg.negative_slope))
-            if cfg.use_batch_norm:
+            if cfg.use_batch_norm and cfg.bn_position == "after":
                 layers.append(nn.BatchNorm1d(hidden))
             if cfg.dropout_prob > 0:
                 layers.append(nn.Dropout(cfg.dropout_prob))
@@ -43,7 +45,7 @@ class MLP(nn.Module):
                     nn.init.zeros_(module.bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return torch.sigmoid(self.layers(x))
+        return self.layers(x)
 
 
 def main() -> None:
