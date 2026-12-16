@@ -165,7 +165,7 @@ def prepare() -> None:
         f"val {val_a.sum()}/{len(val_a)}, test {test_a.sum()}/{len(test_a)}"
     )
 
-    preprocessor.fit(train_df[keep])
+    preprocessor.fit(train_df[keep], y_train)
     columns = cat_cols + skewed_cols + normal_cols
 
     train_out = build_output(preprocessor.transform(train_df[keep]), train_a, y_train, columns, cfg)
