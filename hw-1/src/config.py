@@ -14,6 +14,19 @@ class DataConfig:
         self.train_size = 0.6
         self.val_size = 0.2
         self.random_state = 42
+        self.categorical_columns = [
+            "svcscan.fs_drivers",
+            "callbacks.ngeneric",
+            "callbacks.nanonymous",
+            "psxview.not_in_eprocess_pool",
+        ]
+        self.near_constant_threshold = 0.98
+        self.correlation_threshold = 0.15
+        self.skew_threshold = 0.5
+        self.anomaly_contamination = "auto"
+        self.target_encoding_smooth = 1.0
+        self.target_encoding_cv = 5
+        self.batch_size = 64
 
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.processed_dir.mkdir(parents=True, exist_ok=True)
