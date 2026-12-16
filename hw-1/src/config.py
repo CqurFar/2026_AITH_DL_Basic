@@ -51,6 +51,7 @@ class ModelConfig:
         self.use_batch_norm = True
         self.bn_position = "after"
         self.dropout_prob = 0.1
+        self.dropout_position = "after_bn"
         self.bias = False
 
 

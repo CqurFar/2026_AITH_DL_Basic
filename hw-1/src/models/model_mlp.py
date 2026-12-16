@@ -27,8 +27,10 @@ class MLP(nn.Module):
                 layers.append(nn.BatchNorm1d(hidden))
             layers.append(build_activation(cfg.activation, cfg.negative_slope))
             if cfg.use_batch_norm and cfg.bn_position == "after":
+                if cfg.dropout_prob > 0 and cfg.dropout_position == "before_bn":
+                    layers.append(nn.Dropout(cfg.dropout_prob))
                 layers.append(nn.BatchNorm1d(hidden))
-            if cfg.dropout_prob > 0:
+            if cfg.dropout_prob > 0 and cfg.dropout_position == "after_bn":
                 layers.append(nn.Dropout(cfg.dropout_prob))
             in_dim = hidden
         layers.append(nn.Linear(in_dim, cfg.num_labels, bias=cfg.bias))
