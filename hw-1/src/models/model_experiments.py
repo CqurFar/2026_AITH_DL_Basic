@@ -1,6 +1,16 @@
+import numpy as np
+
 from src.config import DataConfig, ExperimentConfig, ModelConfig, TrainConfig
 from src.models import model_eval, model_train
+from src.models.model_metrics import compute_metrics, select_threshold
 from src.utils import save_json
+
+
+def _copy_train_cfg(src: TrainConfig) -> TrainConfig:
+    dst = TrainConfig()
+    for key, value in vars(src).items():
+        setattr(dst, key, value)
+    return dst
 
 
 def run_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
@@ -10,9 +20,7 @@ def run_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
 
     results: list[dict] = []
     for i, variant in enumerate(exp_cfg.variants):
-        tc = TrainConfig()
-        for key, value in vars(train_cfg).items():
-            setattr(tc, key, value)
+        tc = _copy_train_cfg(train_cfg)
         tc.loss = variant["loss"]
         tc.threshold_metric = variant["threshold_metric"]
         tc.sampler = variant["sampler"]
@@ -26,6 +34,69 @@ def run_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
         print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, test {test_metrics}")
 
     summary_path = data_cfg.artifacts_dir / "imbalance_summary.json"
+    save_json(summary_path, results)
+    print(f"saved: {summary_path}")
+    return results
+
+
+def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
+    model_cfg = ModelConfig()
+    variants = [
+        ("fin_base", {}),
+        ("fin_ls005", {"label_smoothing": 0.05}),
+        ("fin_ls010", {"label_smoothing": 0.1}),
+        ("fin_swa", {"use_swa": True, "swa_start_epoch": 80}),
+        ("fin_ls_swa", {"label_smoothing": 0.05, "use_swa": True, "swa_start_epoch": 80}),
+    ]
+
+    results: list[dict] = []
+    for name, overrides in variants:
+        tc = _copy_train_cfg(train_cfg)
+        for key, value in overrides.items():
+            setattr(tc, key, value)
+        result = model_train.fit(model_cfg, tc, data_cfg, experiment_name=name)
+        weights = (
+            result["swa_path"]
+            if (overrides.get("use_swa") and result["swa_path"])
+            else result["best_path"]
+        )
+        test_metrics = model_eval.evaluate_test(model_cfg, tc, data_cfg, weights, result["run_dir"])
+        results.append(
+            {
+                "name": name,
+                "overrides": overrides,
+                "best_val_score": result["best_score"],
+                **test_metrics,
+            }
+        )
+        print(f"[{name}] {overrides} -> test {test_metrics}")
+
+    seeds = [42, 7, 123]
+    probs = []
+    labels = None
+    for seed in seeds:
+        tc = _copy_train_cfg(train_cfg)
+        tc.seed = seed
+        result = model_train.fit(model_cfg, tc, data_cfg, experiment_name=f"fin_ens_seed{seed}")
+        y_true, y_prob = model_eval.predict_test(model_cfg, data_cfg, result["best_path"])
+        labels = y_true
+        probs.append(y_prob)
+    mean_prob = np.mean(np.stack(probs), axis=0)
+    threshold, _ = select_threshold(
+        labels, mean_prob, "fbeta", train_cfg.beta, train_cfg.recall_target
+    )
+    ens_metrics = compute_metrics(labels, mean_prob, threshold=threshold, beta=train_cfg.beta)
+    results.append(
+        {
+            "name": "fin_ensemble",
+            "overrides": {"seeds": seeds},
+            "best_val_score": None,
+            **ens_metrics,
+        }
+    )
+    print(f"[fin_ensemble] seeds={seeds} -> test {ens_metrics}")
+
+    summary_path = data_cfg.artifacts_dir / "final_summary.json"
     save_json(summary_path, results)
     print(f"saved: {summary_path}")
     return results
