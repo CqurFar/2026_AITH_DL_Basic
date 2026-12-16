@@ -1,0 +1,23 @@
+[project]
+name = "itmo-dl-hw-1"
+version = "0.1.0"
+description = "ITMO deep learning course homework 1"
+requires-python = ">=3.13"
+dependencies = [
+    "jupyter",
+    "matplotlib",
+    "numpy",
+    "pandas",
+    "polars",
+    "scikit-learn",
+    "seaborn",
+    "torch",
+    "tqdm",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
