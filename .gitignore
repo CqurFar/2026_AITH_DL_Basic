@@ -24,4 +24,10 @@ wheels/
 hw-*/data/raw/*
 !hw-*/data/raw/.gitkeep
 hw-*/data/processed/
-hw-*/artifacts/
+
+# Артефакты
+hw-*/artifacts/*
+hw-*/artifacts/*/*
+!hw-*/artifacts/*/
+!hw-*/artifacts/*/.gitkeep
+mlruns/
