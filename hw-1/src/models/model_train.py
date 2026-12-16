@@ -52,7 +52,7 @@ def build_optimizer(model: nn.Module, cfg: TrainConfig) -> torch.optim.Optimizer
 
 def build_scheduler(optimizer: torch.optim.Optimizer, cfg: TrainConfig):
     if cfg.lr_scheduler == "none":
-        return None, "none"
+        return None
     if cfg.lr_scheduler == "cosine":
 
         def lr_lambda(epoch: int) -> float:
@@ -61,11 +61,11 @@ def build_scheduler(optimizer: torch.optim.Optimizer, cfg: TrainConfig):
             progress = (epoch - cfg.warmup_epochs) / max(cfg.num_epochs - cfg.warmup_epochs, 1)
             return 0.5 * (1 + math.cos(math.pi * progress))
 
-        return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda), "cosine"
+        return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
     if cfg.lr_scheduler == "plateau":
         return torch.optim.lr_scheduler.ReduceLROnPlateau(
             optimizer, mode="min", factor=0.5, patience=5
-        ), "plateau"
+        )
     raise ValueError(f"unknown scheduler: {cfg.lr_scheduler}")
 
 
@@ -153,6 +153,20 @@ def save_checkpoint(
     )
 
 
+def save_swa(swa_model, train_loader, device: torch.device, run_dir: Path) -> Path | None:
+    if swa_model is None:
+        return None
+    update_bn(train_loader, swa_model, device)
+    state = {
+        k.replace("module.", "", 1): v
+        for k, v in swa_model.state_dict().items()
+        if k != "n_averaged"
+    }
+    path = run_dir / "swa.pt"
+    torch.save(state, path)
+    return path
+
+
 def fit(
     model_cfg: ModelConfig,
     train_cfg: TrainConfig,
@@ -198,7 +212,7 @@ def fit(
         best_score = ckpt["best_score"]
         start_epoch = ckpt["epoch"] + 1
 
-    scheduler, scheduler_kind = build_scheduler(optimizer, train_cfg)
+    scheduler = build_scheduler(optimizer, train_cfg)
 
     swa_model = None
     swa_scheduler = None
@@ -275,21 +289,13 @@ def fit(
                 swa_model.update_parameters(model)
                 swa_scheduler.step()
 
-            if scheduler_kind == "cosine":
-                scheduler.step()
-            elif scheduler_kind == "plateau":
-                scheduler.step(val_loss)
+            if scheduler is not None:
+                if train_cfg.lr_scheduler == "plateau":
+                    scheduler.step(val_loss)
+                else:
+                    scheduler.step()
 
-        swa_path = None
-        if swa_model is not None:
-            update_bn(train_loader, swa_model, device)
-            swa_state = {
-                k.replace("module.", "", 1): v
-                for k, v in swa_model.state_dict().items()
-                if k != "n_averaged"
-            }
-            swa_path = run_dir / "swa.pt"
-            torch.save(swa_state, swa_path)
+        swa_path = save_swa(swa_model, train_loader, device, run_dir)
 
         plot_path = run_dir / "training.png"
         plot_training(history, plot_path)
