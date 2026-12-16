@@ -63,6 +63,11 @@ class TrainConfig:
         self.weight_decay = 1e-4
         self.pos_weight = "auto"
         self.loss = "bce_with_logits"
+        self.focal_gamma = 2.0
+        self.threshold_metric = "fbeta"
+        self.beta = 2.0
+        self.recall_target = 0.85
+        self.sampler = "none"
         self.lr_scheduler = "cosine"
         self.warmup_epochs = 5
         self.patience = 15
@@ -74,9 +79,10 @@ class TrainConfig:
 class ExperimentConfig:
     def __init__(self):
         self.variants = [
-            {"hidden_sizes": [128, 64, 32], "bn_position": "after", "dropout_prob": 0.0},
-            {"hidden_sizes": [128, 64, 32], "bn_position": "after", "dropout_prob": 0.1},
-            {"hidden_sizes": [128, 64, 32], "bn_position": "before", "dropout_prob": 0.1},
-            {"hidden_sizes": [256, 128, 64], "bn_position": "after", "dropout_prob": 0.1},
-            {"hidden_sizes": [128, 64, 32, 16], "bn_position": "after", "dropout_prob": 0.1},
+            {"loss": "bce_with_logits", "threshold_metric": "f1", "sampler": "none"},
+            {"loss": "bce_with_logits", "threshold_metric": "fbeta", "sampler": "none"},
+            {"loss": "bce_with_logits", "threshold_metric": "recall", "sampler": "none"},
+            {"loss": "focal", "threshold_metric": "fbeta", "sampler": "none"},
+            {"loss": "focal", "threshold_metric": "fbeta", "sampler": "weighted"},
+            {"loss": "bce_with_logits", "threshold_metric": "fbeta", "sampler": "weighted"},
         ]
