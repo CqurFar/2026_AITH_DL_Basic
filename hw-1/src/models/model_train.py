@@ -7,13 +7,30 @@ os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 import mlflow
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
+from sklearn.metrics import average_precision_score
 
 from src.config import DataConfig, ModelConfig, TrainConfig
 from src.data.data_dataloader import build_dataloaders
-from src.models.model_metrics import compute_metrics, predict
+from src.models.model_metrics import predict, select_threshold
 from src.models.model_mlp import MLP
 from src.models.model_plots import plot_training
 from src.utils import get_device, make_run_dir, obj_to_dict, save_json, set_seed
+
+
+class FocalLoss(nn.Module):
+    def __init__(self, gamma: float, pos_weight: torch.Tensor | None = None):
+        super().__init__()
+        self.gamma = gamma
+        self.register_buffer("pos_weight", pos_weight)
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        ce = F.binary_cross_entropy_with_logits(
+            logits, targets, reduction="none", pos_weight=self.pos_weight
+        )
+        p = torch.sigmoid(logits)
+        pt = torch.where(targets == 1, p, 1 - p)
+        return ((1 - pt).pow(self.gamma) * ce).mean()
 
 
 def build_optimizer(model: nn.Module, cfg: TrainConfig) -> torch.optim.Optimizer:
@@ -58,9 +75,12 @@ def compute_pos_weight(dataset) -> float:
 
 
 def build_criterion(cfg: TrainConfig, pos_weight: float, device: torch.device) -> nn.Module:
+    pw = torch.tensor([pos_weight], device=device)
     if cfg.loss == "bce_with_logits":
-        return nn.BCEWithLogitsLoss(pos_weight=torch.tensor([pos_weight], device=device))
-    return nn.BCELoss()
+        return nn.BCEWithLogitsLoss(pos_weight=pw)
+    if cfg.loss == "focal":
+        return FocalLoss(cfg.focal_gamma, pos_weight=pw)
+    raise ValueError(f"unknown loss: {cfg.loss}")
 
 
 def train_one_epoch(
@@ -89,9 +109,7 @@ def train_one_epoch(
 
 
 @torch.no_grad()
-def evaluate(
-    model: nn.Module, loader, criterion: nn.Module, device: torch.device
-) -> tuple[float, float]:
+def evaluate(model: nn.Module, loader, criterion: nn.Module, device: torch.device):
     model.eval()
     running = 0.0
     for x, y in loader:
@@ -100,8 +118,7 @@ def evaluate(
         running += criterion(model(x), y).item() * x.size(0)
     loss = running / len(loader.dataset)
     y_true, y_prob = predict(model, loader, device)
-    f1 = compute_metrics(y_true, y_prob, threshold=0.5)["f1"]
-    return loss, f1
+    return loss, y_true, y_prob
 
 
 def save_checkpoint(
@@ -110,7 +127,7 @@ def save_checkpoint(
     optimizer: torch.optim.Optimizer,
     epoch: int,
     history: dict,
-    best_f1: float,
+    best_score: float,
 ) -> None:
     torch.save(
         {
@@ -118,7 +135,7 @@ def save_checkpoint(
             "model_state": model.state_dict(),
             "optimizer_state": optimizer.state_dict(),
             "history": history,
-            "best_f1": best_f1,
+            "best_score": best_score,
         },
         path,
     )
@@ -133,7 +150,9 @@ def fit(
 ) -> dict:
     set_seed(train_cfg.seed)
     device = get_device()
-    train_loader, val_loader, _ = build_dataloaders(data_cfg)
+    train_loader, val_loader, _ = build_dataloaders(
+        data_cfg, weighted_train=(train_cfg.sampler == "weighted")
+    )
 
     input_size = train_loader.dataset.x.shape[1]
     model = MLP(input_size, model_cfg).to(device)
@@ -148,8 +167,15 @@ def fit(
     run_dir = make_run_dir(data_cfg.artifacts_dir, experiment_name)
     last_path = run_dir / "last.pt"
     best_path = run_dir / "best.pt"
-    history: dict = {"train_loss": [], "val_loss": [], "val_f1": [], "grad_norm": [], "lr": []}
-    best_f1 = -1.0
+    history: dict = {
+        "train_loss": [],
+        "val_loss": [],
+        "val_score": [],
+        "val_pr_auc": [],
+        "grad_norm": [],
+        "lr": [],
+    }
+    best_score = -1.0
     start_epoch = 0
 
     if resume and last_path.exists():
@@ -157,7 +183,7 @@ def fit(
         model.load_state_dict(ckpt["model_state"])
         optimizer.load_state_dict(ckpt["optimizer_state"])
         history = ckpt["history"]
-        best_f1 = ckpt["best_f1"]
+        best_score = ckpt["best_score"]
         start_epoch = ckpt["epoch"] + 1
 
     scheduler, scheduler_kind = build_scheduler(optimizer, train_cfg)
@@ -179,18 +205,24 @@ def fit(
             train_loss, grad_norm = train_one_epoch(
                 model, train_loader, criterion, optimizer, device, train_cfg.grad_clip
             )
-            val_loss, val_f1 = evaluate(model, val_loader, criterion, device)
+            val_loss, y_true, y_prob = evaluate(model, val_loader, criterion, device)
+            threshold, val_score = select_threshold(
+                y_true, y_prob, train_cfg.threshold_metric, train_cfg.beta, train_cfg.recall_target
+            )
+            val_pr_auc = float(average_precision_score(y_true, y_prob))
             lr = optimizer.param_groups[0]["lr"]
             history["train_loss"].append(train_loss)
             history["val_loss"].append(val_loss)
-            history["val_f1"].append(val_f1)
+            history["val_score"].append(val_score)
+            history["val_pr_auc"].append(val_pr_auc)
             history["grad_norm"].append(grad_norm)
             history["lr"].append(lr)
             mlflow.log_metrics(
                 {
                     "train_loss": train_loss,
                     "val_loss": val_loss,
-                    "val_f1": val_f1,
+                    "val_score": val_score,
+                    "val_pr_auc": val_pr_auc,
                     "grad_norm": grad_norm,
                     "lr": lr,
                 },
@@ -198,12 +230,13 @@ def fit(
             )
             print(
                 f"epoch {epoch + 1}/{train_cfg.num_epochs} "
-                f"train {train_loss:.4f} val {val_loss:.4f} f1 {val_f1:.4f} lr {lr:.5f}"
+                f"train {train_loss:.4f} val {val_loss:.4f} "
+                f"score {val_score:.4f} pr_auc {val_pr_auc:.4f} lr {lr:.5f}"
             )
-            save_checkpoint(last_path, model, optimizer, epoch, history, best_f1)
+            save_checkpoint(last_path, model, optimizer, epoch, history, best_score)
 
-            if val_f1 > best_f1 + 1e-4:
-                best_f1 = val_f1
+            if val_score > best_score + 1e-4:
+                best_score = val_score
                 patience_counter = 0
                 torch.save(model.state_dict(), best_path)
             else:
@@ -227,6 +260,6 @@ def fit(
         "run_dir": run_dir,
         "history": history,
         "best_path": best_path,
-        "best_f1": best_f1,
+        "best_score": best_score,
         "device": device,
     }
