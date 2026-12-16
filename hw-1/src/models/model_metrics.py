@@ -2,8 +2,10 @@ import numpy as np
 import torch
 from sklearn.metrics import (
     accuracy_score,
+    average_precision_score,
     classification_report,
     f1_score,
+    fbeta_score,
     precision_score,
     recall_score,
     roc_auc_score,
@@ -11,9 +13,7 @@ from sklearn.metrics import (
 
 
 @torch.no_grad()
-def predict(
-    model: torch.nn.Module, loader: torch.utils.data.DataLoader, device: torch.device
-) -> tuple[np.ndarray, np.ndarray]:
+def predict(model: torch.nn.Module, loader, device: torch.device) -> tuple[np.ndarray, np.ndarray]:
     model.eval()
     preds: list[np.ndarray] = []
     labels: list[np.ndarray] = []
@@ -25,20 +25,46 @@ def predict(
     return np.concatenate(labels), np.concatenate(preds)
 
 
-def best_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> tuple[float, float]:
+def select_threshold(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    metric: str = "f1",
+    beta: float = 2.0,
+    recall_target: float = 0.85,
+) -> tuple[float, float]:
     y_true = np.asarray(y_true, dtype=int)
-    thresholds = np.linspace(0.1, 0.9, 81)
+    thresholds = np.linspace(0.05, 0.95, 91)
     best_t = 0.5
-    best_f1 = -1.0
+    best_score = -1.0
+
+    if metric == "recall":
+        for t in thresholds:
+            y_pred = (y_prob >= t).astype(int)
+            rec = recall_score(y_true, y_pred, zero_division=0)
+            if rec >= recall_target:
+                prec = precision_score(y_true, y_pred, zero_division=0)
+                if prec > best_score:
+                    best_score = float(prec)
+                    best_t = float(t)
+        return best_t, best_score
+
     for t in thresholds:
-        f1 = f1_score(y_true, (y_prob >= t).astype(int), zero_division=0)
-        if f1 > best_f1:
-            best_f1 = float(f1)
+        y_pred = (y_prob >= t).astype(int)
+        if metric == "f1":
+            score = f1_score(y_true, y_pred, zero_division=0)
+        elif metric == "fbeta":
+            score = fbeta_score(y_true, y_pred, beta=beta, zero_division=0)
+        else:
+            raise ValueError(f"unknown threshold metric: {metric}")
+        if score > best_score:
+            best_score = float(score)
             best_t = float(t)
-    return best_t, best_f1
+    return best_t, best_score
 
 
-def compute_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0.5) -> dict:
+def compute_metrics(
+    y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0.5, beta: float = 2.0
+) -> dict:
     y_true = np.asarray(y_true, dtype=int)
     y_pred = (y_prob >= threshold).astype(int)
     return {
@@ -46,7 +72,9 @@ def compute_metrics(y_true: np.ndarray, y_prob: np.ndarray, threshold: float = 0
         "precision": float(precision_score(y_true, y_pred, zero_division=0)),
         "recall": float(recall_score(y_true, y_pred, zero_division=0)),
         "f1": float(f1_score(y_true, y_pred, zero_division=0)),
+        "fbeta": float(fbeta_score(y_true, y_pred, beta=beta, zero_division=0)),
         "roc_auc": float(roc_auc_score(y_true, y_prob)),
+        "pr_auc": float(average_precision_score(y_true, y_prob)),
     }
 
 
