@@ -9,21 +9,25 @@ from src.data.data_dataset import CustomDataset
 from src.utils import worker_init_fn
 
 
-def _base_kwargs(cfg: DataConfig, generator: torch.Generator) -> dict:
+def _common_kwargs(cfg: DataConfig) -> dict:
     pin = cfg.pin_memory and torch.cuda.is_available()
-    worker_init = partial(worker_init_fn, seed=cfg.random_state)
     kwargs: dict = {
         "batch_size": cfg.batch_size,
         "num_workers": cfg.num_workers,
         "pin_memory": pin,
         "drop_last": cfg.drop_last,
-        "worker_init_fn": worker_init,
+        "worker_init_fn": partial(worker_init_fn, seed=cfg.random_state),
     }
     if cfg.num_workers > 0:
         kwargs["persistent_workers"] = cfg.persistent_workers
         kwargs["prefetch_factor"] = cfg.prefetch_factor
-    kwargs["generator"] = generator
     return kwargs
+
+
+def _weighted_sampler(dataset) -> WeightedRandomSampler:
+    y = dataset.y.ravel().long()
+    weights = 1.0 / torch.bincount(y).float()
+    return WeightedRandomSampler(weights[y].tolist(), num_samples=len(y), replacement=True)
 
 
 def build_dataloaders(
@@ -39,28 +43,15 @@ def build_dataloaders(
 
     generator = torch.Generator()
     generator.manual_seed(cfg.random_state)
-    kwargs = _base_kwargs(cfg, generator)
+    common = _common_kwargs(cfg)
 
     if weighted_train:
-        y = train_dataset.y.ravel().long()
-        counts = torch.bincount(y)
-        weights = 1.0 / counts.float()
-        sample_weights = weights[y]
-        sampler = WeightedRandomSampler(
-            sample_weights.tolist(), num_samples=len(sample_weights), replacement=True
-        )
-        train_loader = DataLoader(
-            train_dataset, sampler=sampler, **{k: v for k, v in kwargs.items() if k != "generator"}
-        )
+        train_loader = DataLoader(train_dataset, sampler=_weighted_sampler(train_dataset), **common)
     else:
-        train_loader = DataLoader(train_dataset, shuffle=True, **kwargs)
+        train_loader = DataLoader(train_dataset, shuffle=True, generator=generator, **common)
 
-    val_loader = DataLoader(
-        val_dataset, shuffle=False, **{k: v for k, v in kwargs.items() if k != "generator"}
-    )
-    test_loader = DataLoader(
-        test_dataset, shuffle=False, **{k: v for k, v in kwargs.items() if k != "generator"}
-    )
+    val_loader = DataLoader(val_dataset, shuffle=False, **common)
+    test_loader = DataLoader(test_dataset, shuffle=False, **common)
     return train_loader, val_loader, test_loader
 
 
