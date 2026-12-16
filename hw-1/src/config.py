@@ -27,6 +27,11 @@ class DataConfig:
         self.target_encoding_smooth = 1.0
         self.target_encoding_cv = 5
         self.batch_size = 64
+        self.num_workers = 0
+        self.pin_memory = True
+        self.prefetch_factor = 2
+        self.persistent_workers = False
+        self.drop_last = False
 
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         self.processed_dir.mkdir(parents=True, exist_ok=True)
