@@ -30,7 +30,7 @@ class DataConfig:
         self.anomaly_contamination = "auto"
         self.target_encoding_smooth = 1.0
         self.target_encoding_cv = 5
-        self.batch_size = 64
+        self.batch_size = 128
         self.num_workers = 2
         self.pin_memory = True
         self.prefetch_factor = 2
@@ -45,22 +45,38 @@ class DataConfig:
 class ModelConfig:
     def __init__(self):
         self.num_labels = 1
-        self.hidden_sizes = [64, 32, 16]
+        self.hidden_sizes = [128, 64, 32]
         self.activation = "leaky_relu"
         self.negative_slope = 0.01
         self.use_batch_norm = True
-        self.dropout_prob = 0.0
+        self.bn_position = "after"
+        self.dropout_prob = 0.1
         self.bias = False
 
 
 class TrainConfig:
     def __init__(self):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.num_epochs = 100
+        self.num_epochs = 120
         self.learning_rate = 1e-3
         self.optimizer = "adamw"
         self.weight_decay = 1e-4
         self.pos_weight = "auto"
+        self.loss = "bce_with_logits"
+        self.lr_scheduler = "cosine"
+        self.warmup_epochs = 5
         self.patience = 15
         self.grad_clip = 1.0
+        self.early_stop_metric = "val_f1"
         self.seed = DataConfig().random_state
+
+
+class ExperimentConfig:
+    def __init__(self):
+        self.variants = [
+            {"hidden_sizes": [128, 64, 32], "bn_position": "after", "dropout_prob": 0.0},
+            {"hidden_sizes": [128, 64, 32], "bn_position": "after", "dropout_prob": 0.1},
+            {"hidden_sizes": [128, 64, 32], "bn_position": "before", "dropout_prob": 0.1},
+            {"hidden_sizes": [256, 128, 64], "bn_position": "after", "dropout_prob": 0.1},
+            {"hidden_sizes": [128, 64, 32, 16], "bn_position": "after", "dropout_prob": 0.1},
+        ]
