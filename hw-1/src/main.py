@@ -24,6 +24,10 @@ def experiments() -> None:
     model_experiments.run_experiments(DataConfig(), TrainConfig())
 
 
+def final_experiments() -> None:
+    model_experiments.run_final_experiments(DataConfig(), TrainConfig())
+
+
 def evaluate() -> None:
     data_cfg = DataConfig()
     model_cfg = ModelConfig()
@@ -52,6 +56,8 @@ def main() -> None:
         train()
     elif command == "experiments":
         experiments()
+    elif command == "final":
+        final_experiments()
     elif command == "evaluate":
         evaluate()
     elif command == "run-all":
