@@ -19,7 +19,7 @@ def predict(
     labels: list[np.ndarray] = []
     for x, y in loader:
         x = x.to(device, non_blocking=True)
-        out = model(x).squeeze(1)
+        out = torch.sigmoid(model(x)).squeeze(1)
         preds.append(out.cpu().numpy())
         labels.append(y.cpu().numpy().ravel().astype(int))
     return np.concatenate(labels), np.concatenate(preds)
