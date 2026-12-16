@@ -202,6 +202,7 @@ def fit(
         "lr": [],
     }
     best_score = -1.0
+    best_threshold = 0.5
     start_epoch = 0
 
     if resume and last_path.exists():
@@ -277,6 +278,7 @@ def fit(
 
             if val_score > best_score + 1e-4:
                 best_score = val_score
+                best_threshold = threshold
                 patience_counter = 0
                 torch.save(model.state_dict(), best_path)
             else:
@@ -300,6 +302,9 @@ def fit(
         plot_path = run_dir / "training.png"
         plot_training(history, plot_path)
         save_json(run_dir / "history.json", history)
+        save_json(
+            run_dir / "best.json", {"best_score": best_score, "best_threshold": best_threshold}
+        )
         mlflow.log_artifact(str(plot_path))
         mlflow.log_artifact(str(best_path))
         if swa_path is not None:
@@ -311,5 +316,6 @@ def fit(
         "best_path": best_path,
         "swa_path": swa_path,
         "best_score": best_score,
+        "best_threshold": best_threshold,
         "device": device,
     }
