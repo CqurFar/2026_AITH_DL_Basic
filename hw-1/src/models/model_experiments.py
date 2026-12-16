@@ -102,6 +102,79 @@ def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[
     return results
 
 
+def run_architecture_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
+    variants = [
+        {
+            "hidden_sizes": [25, 25],
+            "use_batch_norm": False,
+            "dropout_prob": 0.0,
+            "bn_position": "after",
+        },
+        {
+            "hidden_sizes": [128, 64, 32],
+            "use_batch_norm": True,
+            "dropout_prob": 0.0,
+            "bn_position": "after",
+        },
+        {
+            "hidden_sizes": [128, 64, 32],
+            "use_batch_norm": True,
+            "dropout_prob": 0.1,
+            "bn_position": "after",
+        },
+        {
+            "hidden_sizes": [128, 64, 32],
+            "use_batch_norm": True,
+            "dropout_prob": 0.3,
+            "bn_position": "after",
+        },
+        {
+            "hidden_sizes": [128, 64, 32],
+            "use_batch_norm": True,
+            "dropout_prob": 0.1,
+            "bn_position": "before",
+        },
+        {
+            "hidden_sizes": [128, 64, 32],
+            "use_batch_norm": True,
+            "dropout_prob": 0.1,
+            "bn_position": "after",
+            "dropout_position": "before_bn",
+        },
+        {
+            "hidden_sizes": [256, 128, 64],
+            "use_batch_norm": True,
+            "dropout_prob": 0.1,
+            "bn_position": "after",
+        },
+        {
+            "hidden_sizes": [128, 64, 32, 16],
+            "use_batch_norm": True,
+            "dropout_prob": 0.1,
+            "bn_position": "after",
+        },
+    ]
+
+    results: list[dict] = []
+    for i, variant in enumerate(variants):
+        model_cfg = ModelConfig()
+        for key, value in variant.items():
+            setattr(model_cfg, key, value)
+
+        name = f"arch_{i:02d}"
+        result = model_train.fit(model_cfg, train_cfg, data_cfg, experiment_name=name)
+        test_metrics = model_eval.evaluate_test(
+            model_cfg, train_cfg, data_cfg, result["best_path"], result["run_dir"]
+        )
+        results.append({"variant": variant, "best_val_score": result["best_score"], **test_metrics})
+        print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, test {test_metrics}")
+
+    summary_path = data_cfg.artifacts_dir / "architecture_summary.json"
+    save_json(summary_path, results)
+    print(f"saved: {summary_path}")
+    return results
+
+
 def main() -> None:
     run_experiments(DataConfig(), TrainConfig())
 
