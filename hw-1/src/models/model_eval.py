@@ -2,15 +2,19 @@ from pathlib import Path
 
 import torch
 
-from src.config import DataConfig, ModelConfig
+from src.config import DataConfig, ModelConfig, TrainConfig
 from src.data.data_dataloader import build_dataloaders
-from src.models.model_metrics import best_threshold, compute_metrics, predict, report
+from src.models.model_metrics import compute_metrics, predict, report, select_threshold
 from src.models.model_mlp import MLP
 from src.utils import get_device, save_json
 
 
 def evaluate_test(
-    model_cfg: ModelConfig, data_cfg: DataConfig, best_path: Path, run_dir: Path
+    model_cfg: ModelConfig,
+    train_cfg: TrainConfig,
+    data_cfg: DataConfig,
+    best_path: Path,
+    run_dir: Path,
 ) -> dict:
     device = get_device()
     _, _, test_loader = build_dataloaders(data_cfg)
@@ -20,8 +24,10 @@ def evaluate_test(
     model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True))
 
     y_true, y_prob = predict(model, test_loader, device)
-    threshold, _ = best_threshold(y_true, y_prob)
-    metrics = compute_metrics(y_true, y_prob, threshold=threshold)
+    threshold, _ = select_threshold(
+        y_true, y_prob, train_cfg.threshold_metric, train_cfg.beta, train_cfg.recall_target
+    )
+    metrics = compute_metrics(y_true, y_prob, threshold=threshold, beta=train_cfg.beta)
     y_pred = (y_prob >= threshold).astype(int)
     rep = report(y_true, y_pred)
 
