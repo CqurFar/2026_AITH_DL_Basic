@@ -68,7 +68,7 @@ class TrainConfig:
         self.threshold_metric = "fbeta"
         self.beta = 2.0
         self.recall_target = 0.85
-        self.sampler = "weighted"
+        self.sampler = "none"
         self.label_smoothing = 0.0
         self.use_swa = False
         self.swa_start_epoch = 80
