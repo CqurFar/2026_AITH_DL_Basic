@@ -28,7 +28,12 @@ def run_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
         name = f"imb_{i:02d}"
         result = model_train.fit(model_cfg, tc, data_cfg, experiment_name=name)
         test_metrics = model_eval.evaluate_test(
-            model_cfg, tc, data_cfg, result["best_path"], result["run_dir"]
+            model_cfg,
+            tc,
+            data_cfg,
+            result["best_path"],
+            result["run_dir"],
+            threshold=result["best_threshold"],
         )
         results.append({"variant": variant, "best_val_score": result["best_score"], **test_metrics})
         print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, test {test_metrics}")
@@ -60,7 +65,9 @@ def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[
             if (overrides.get("use_swa") and result["swa_path"])
             else result["best_path"]
         )
-        test_metrics = model_eval.evaluate_test(model_cfg, tc, data_cfg, weights, result["run_dir"])
+        test_metrics = model_eval.evaluate_test(
+            model_cfg, tc, data_cfg, weights, result["run_dir"], threshold=result["best_threshold"]
+        )
         results.append(
             {
                 "name": name,
@@ -72,20 +79,26 @@ def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[
         print(f"[{name}] {overrides} -> test {test_metrics}")
 
     seeds = [42, 7, 123]
-    probs = []
-    labels = None
+    val_probs = []
+    test_probs = []
+    val_labels = None
+    test_labels = None
     for seed in seeds:
         tc = _copy_train_cfg(train_cfg)
         tc.seed = seed
         result = model_train.fit(model_cfg, tc, data_cfg, experiment_name=f"fin_ens_seed{seed}")
-        y_true, y_prob = model_eval.predict_test(model_cfg, data_cfg, result["best_path"])
-        labels = y_true
-        probs.append(y_prob)
-    mean_prob = np.mean(np.stack(probs), axis=0)
+        yv, pv = model_eval.predict_split(model_cfg, data_cfg, result["best_path"], "val")
+        yt, pt = model_eval.predict_split(model_cfg, data_cfg, result["best_path"], "test")
+        val_labels = yv
+        test_labels = yt
+        val_probs.append(pv)
+        test_probs.append(pt)
+    mean_val = np.mean(np.stack(val_probs), axis=0)
+    mean_test = np.mean(np.stack(test_probs), axis=0)
     threshold, _ = select_threshold(
-        labels, mean_prob, "fbeta", train_cfg.beta, train_cfg.recall_target
+        val_labels, mean_val, "fbeta", train_cfg.beta, train_cfg.recall_target
     )
-    ens_metrics = compute_metrics(labels, mean_prob, threshold=threshold, beta=train_cfg.beta)
+    ens_metrics = compute_metrics(test_labels, mean_test, threshold=threshold, beta=train_cfg.beta)
     results.append(
         {
             "name": "fin_ensemble",
@@ -164,7 +177,12 @@ def run_architecture_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -
         name = f"arch_{i:02d}"
         result = model_train.fit(model_cfg, train_cfg, data_cfg, experiment_name=name)
         test_metrics = model_eval.evaluate_test(
-            model_cfg, train_cfg, data_cfg, result["best_path"], result["run_dir"]
+            model_cfg,
+            train_cfg,
+            data_cfg,
+            result["best_path"],
+            result["run_dir"],
+            threshold=result["best_threshold"],
         )
         results.append({"variant": variant, "best_val_score": result["best_score"], **test_metrics})
         print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, test {test_metrics}")
