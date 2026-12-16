@@ -27,15 +27,16 @@ def experiments() -> None:
 def evaluate() -> None:
     data_cfg = DataConfig()
     model_cfg = ModelConfig()
+    train_cfg = TrainConfig()
     run_dir = latest_run_dir(data_cfg)
-    model_eval.evaluate_test(model_cfg, data_cfg, run_dir / "best.pt", run_dir)
+    model_eval.evaluate_test(model_cfg, train_cfg, data_cfg, run_dir / "best.pt", run_dir)
 
 
 def run_all() -> None:
     data_prepare.main()
     result = train()
     model_eval.evaluate_test(
-        ModelConfig(), DataConfig(), Path(result["best_path"]), result["run_dir"]
+        ModelConfig(), TrainConfig(), DataConfig(), Path(result["best_path"]), result["run_dir"]
     )
 
 
