@@ -63,12 +63,12 @@ class TrainConfig:
         self.optimizer = "adamw"
         self.weight_decay = 1e-4
         self.pos_weight = "auto"
-        self.loss = "bce_with_logits"
+        self.loss = "focal"
         self.focal_gamma = 2.0
         self.threshold_metric = "fbeta"
         self.beta = 2.0
         self.recall_target = 0.85
-        self.sampler = "none"
+        self.sampler = "weighted"
         self.label_smoothing = 0.0
         self.use_swa = False
         self.swa_start_epoch = 80
@@ -77,7 +77,6 @@ class TrainConfig:
         self.warmup_epochs = 5
         self.patience = 15
         self.grad_clip = 1.0
-        self.early_stop_metric = "val_f1"
         self.seed = DataConfig().random_state
 
 
