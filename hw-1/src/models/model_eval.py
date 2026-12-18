@@ -21,6 +21,30 @@ def predict_split(
     return predict(model, loader, device)
 
 
+def evaluate_split(
+    model_cfg: ModelConfig,
+    train_cfg: TrainConfig,
+    data_cfg: DataConfig,
+    weights_path: Path,
+    run_dir: Path,
+    threshold: float,
+    split: str = "test",
+) -> dict:
+    y_true, y_prob = predict_split(model_cfg, data_cfg, weights_path, split)
+    metrics = compute_metrics(y_true, y_prob, threshold=threshold, beta=train_cfg.beta)
+    save_json(run_dir / f"{split}_metrics.json", {"threshold": threshold, **metrics})
+
+    if split == "test":
+        y_pred = (y_prob >= threshold).astype(int)
+        rep = report(y_true, y_pred)
+        print(rep)
+        (run_dir / "classification_report.txt").write_text(rep, encoding="utf-8")
+
+    print(f"{split} threshold: {threshold:.3f}")
+    print(metrics)
+    return metrics
+
+
 def evaluate_test(
     model_cfg: ModelConfig,
     train_cfg: TrainConfig,
@@ -29,14 +53,6 @@ def evaluate_test(
     run_dir: Path,
     threshold: float,
 ) -> dict:
-    y_true, y_prob = predict_split(model_cfg, data_cfg, weights_path, "test")
-    metrics = compute_metrics(y_true, y_prob, threshold=threshold, beta=train_cfg.beta)
-    y_pred = (y_prob >= threshold).astype(int)
-    rep = report(y_true, y_pred)
-
-    print(rep)
-    print(f"threshold: {threshold:.3f}")
-    print(metrics)
-    save_json(run_dir / "test_metrics.json", {"threshold": threshold, **metrics})
-    (run_dir / "classification_report.txt").write_text(rep, encoding="utf-8")
-    return metrics
+    return evaluate_split(
+        model_cfg, train_cfg, data_cfg, weights_path, run_dir, threshold, split="test"
+    )

@@ -16,7 +16,6 @@ def _copy_train_cfg(src: TrainConfig) -> TrainConfig:
 def run_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
     exp_cfg = ExperimentConfig()
     model_cfg = ModelConfig()
-    model_cfg.hidden_sizes = [256, 128, 64]
 
     results: list[dict] = []
     for i, variant in enumerate(exp_cfg.variants):
@@ -27,16 +26,17 @@ def run_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
 
         name = f"imb_{i:02d}"
         result = model_train.fit(model_cfg, tc, data_cfg, experiment_name=name)
-        test_metrics = model_eval.evaluate_test(
+        val_metrics = model_eval.evaluate_split(
             model_cfg,
             tc,
             data_cfg,
             result["best_path"],
             result["run_dir"],
             threshold=result["best_threshold"],
+            split="val",
         )
-        results.append({"variant": variant, "best_val_score": result["best_score"], **test_metrics})
-        print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, test {test_metrics}")
+        results.append({"variant": variant, "best_val_score": result["best_score"], **val_metrics})
+        print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, val {val_metrics}")
 
     summary_path = data_cfg.artifacts_dir / "imbalance_summary.json"
     save_json(summary_path, results)
@@ -65,40 +65,40 @@ def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[
             if (overrides.get("use_swa") and result["swa_path"])
             else result["best_path"]
         )
-        test_metrics = model_eval.evaluate_test(
-            model_cfg, tc, data_cfg, weights, result["run_dir"], threshold=result["best_threshold"]
+        val_metrics = model_eval.evaluate_split(
+            model_cfg,
+            tc,
+            data_cfg,
+            weights,
+            result["run_dir"],
+            threshold=result["best_threshold"],
+            split="val",
         )
         results.append(
             {
                 "name": name,
                 "overrides": overrides,
                 "best_val_score": result["best_score"],
-                **test_metrics,
+                **val_metrics,
             }
         )
-        print(f"[{name}] {overrides} -> test {test_metrics}")
+        print(f"[{name}] {overrides} -> val {val_metrics}")
 
     seeds = [42, 7, 123]
     val_probs = []
-    test_probs = []
     val_labels = None
-    test_labels = None
     for seed in seeds:
         tc = _copy_train_cfg(train_cfg)
         tc.seed = seed
         result = model_train.fit(model_cfg, tc, data_cfg, experiment_name=f"fin_ens_seed{seed}")
         yv, pv = model_eval.predict_split(model_cfg, data_cfg, result["best_path"], "val")
-        yt, pt = model_eval.predict_split(model_cfg, data_cfg, result["best_path"], "test")
         val_labels = yv
-        test_labels = yt
         val_probs.append(pv)
-        test_probs.append(pt)
     mean_val = np.mean(np.stack(val_probs), axis=0)
-    mean_test = np.mean(np.stack(test_probs), axis=0)
     threshold, _ = select_threshold(
         val_labels, mean_val, "fbeta", train_cfg.beta, train_cfg.recall_target
     )
-    ens_metrics = compute_metrics(test_labels, mean_test, threshold=threshold, beta=train_cfg.beta)
+    ens_metrics = compute_metrics(val_labels, mean_val, threshold=threshold, beta=train_cfg.beta)
     results.append(
         {
             "name": "fin_ensemble",
@@ -107,7 +107,7 @@ def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[
             **ens_metrics,
         }
     )
-    print(f"[fin_ensemble] seeds={seeds} -> test {ens_metrics}")
+    print(f"[fin_ensemble] seeds={seeds} -> val {ens_metrics}")
 
     summary_path = data_cfg.artifacts_dir / "final_summary.json"
     save_json(summary_path, results)
@@ -116,6 +116,11 @@ def run_final_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[
 
 
 def run_architecture_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -> list[dict]:
+    base_cfg = _copy_train_cfg(train_cfg)
+    base_cfg.loss = "bce_with_logits"
+    base_cfg.sampler = "none"
+    base_cfg.threshold_metric = "fbeta"
+
     variants = [
         {
             "hidden_sizes": [25, 25],
@@ -175,17 +180,18 @@ def run_architecture_experiments(data_cfg: DataConfig, train_cfg: TrainConfig) -
             setattr(model_cfg, key, value)
 
         name = f"arch_{i:02d}"
-        result = model_train.fit(model_cfg, train_cfg, data_cfg, experiment_name=name)
-        test_metrics = model_eval.evaluate_test(
+        result = model_train.fit(model_cfg, base_cfg, data_cfg, experiment_name=name)
+        val_metrics = model_eval.evaluate_split(
             model_cfg,
-            train_cfg,
+            base_cfg,
             data_cfg,
             result["best_path"],
             result["run_dir"],
             threshold=result["best_threshold"],
+            split="val",
         )
-        results.append({"variant": variant, "best_val_score": result["best_score"], **test_metrics})
-        print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, test {test_metrics}")
+        results.append({"variant": variant, "best_val_score": result["best_score"], **val_metrics})
+        print(f"[{name}] {variant} -> val_score {result['best_score']:.4f}, val {val_metrics}")
 
     summary_path = data_cfg.artifacts_dir / "architecture_summary.json"
     save_json(summary_path, results)
