@@ -1,12 +1,8 @@
 # 2026_AITH_DL_Basic
 
-Домашние работы по курсу глубокого обучения. Каждая `hw-N/` — самостоятельный uv-проект
-со своим `.venv` и `uv.lock` (окружения не конфликтуют между собой).
-
 ## 1. HW-1
 
-Задача бинарной классификации: предсказать `Class` (0 — нейтральное ПО, 1 — вредоносное)
-по 15 числовым признакам артефактов в памяти.
+Задача бинарной классификации, предсказать `Class 0-1`: нейтральное / вредоносное ПО
 
 - Commit: `837d6f1`
 - Ветка: `hw-1`
@@ -14,7 +10,7 @@
 - Recall: `0.911` · F1 `0.692` · ROC-AUC `0.930` · PR-AUC `0.817`
 - Отчёт: [reports/hw-1.md](reports/hw-1.md)
 
-## Установка и запуск (HW-1)
+## Установка и запуск
 
 ```bash
 git clone https://github.com/CqurFar/2026_AITH_DL_Basic.git   # клонирование
@@ -26,13 +22,13 @@ uv run --locked python -m src.main download                   # загрузка
 uv run --locked python -m src.main eda                        # EDA
 uv run --locked python -m src.main prepare                    # препроцессинг
 
-uv run --locked python -m src.main arch                       # эксперименты: архитектура (BN/Dropout)
-uv run --locked python -m src.main experiments                # эксперименты: дисбаланс/порог
+uv run --locked python -m src.main arch                       # эксперименты с архитектурой (слои, BN, Dropout)
+uv run --locked python -m src.main experiments                # эксперименты с дисбалансом и порогом
 
 uv run --locked python -m src.main train                      # обучение финальной модели
-uv run --locked python -m src.main evaluate                   # оценка на test
+uv run --locked python -m src.main evaluate                   # оценка
 
-uv run --locked python -m src.main run-all                    # весь пайплайн (prepare → train → evaluate)
+uv run --locked python -m src.main run-all                    # весь пайплайн (prepare, train, eval)
 
 ruff check .                                                  # линтер
 ruff format --check .                                         # форматтер
