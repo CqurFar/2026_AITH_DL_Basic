@@ -1,0 +1,32 @@
+[project]
+name = "itmo-dl-hw-1"
+version = "0.1.0"
+description = "ITMO deep learning course homework 1"
+requires-python = ">=3.13"
+dependencies = [
+    "jupyter",
+    "matplotlib",
+    "mlflow",
+    "numpy",
+    "pandas",
+    "polars",
+    "scikit-learn",
+    "seaborn",
+    "torch",
+    "tqdm",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info/
+build/
+dist/
+wheels/
+
+# Окружение
+.venv/
+.idea/
+
+# Кэш
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Инструменты
+/graft/
+.opencode/
+/artifacts/
+
+# Данные
+hw-*/data/raw/*
+!hw-*/data/raw/.gitkeep
+hw-*/data/processed/
+
+# Артефакты
+hw-*/artifacts/*
+hw-*/artifacts/*/*
+!hw-*/artifacts/*/
+!hw-*/artifacts/*/.gitkeep
+mlruns/
