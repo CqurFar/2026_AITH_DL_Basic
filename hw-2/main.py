@@ -524,6 +524,40 @@ def _plot_training(log_dir: Path, output_path: Path) -> None:
     plt.close(fig)
 
 
+def _build_interpretation(history: dict, run_info: dict) -> str:
+    lines = []
+    train = history.get("train_loss", [])
+    val = history.get("val_loss", [])
+    f1_values = history.get("val_f1", [])
+    auc_values = history.get("val_roc_auc", [])
+    if train and val:
+        lines.append(
+            f"Loss: train {train[0]:.4f} -> {train[-1]:.4f}, "
+            f"val {val[0]:.4f} -> {val[-1]:.4f}, final gap {val[-1] - train[-1]:+.4f}"
+        )
+        lines.append(f"Epochs: {len(train)}")
+    if f1_values:
+        best_epoch = max(range(len(f1_values)), key=f1_values.__getitem__)
+        lines.append(
+            f"val_f1_macro: best {f1_values[best_epoch]:.4f} at epoch {best_epoch + 1}, "
+            f"final {f1_values[-1]:.4f}"
+        )
+    if auc_values:
+        lines.append(f"val_roc_auc_macro: best {max(auc_values):.4f}, final {auc_values[-1]:.4f}")
+    if run_info:
+        lines.append(
+            f"Best checkpoint: {run_info.get('best_checkpoint')}; "
+            f"best val_f1: {run_info.get('best_val_f1')}; "
+            f"epochs run: {run_info.get('epochs_run')}"
+        )
+    if val and train:
+        convergence = "val loss decreased" if val[-1] < val[0] else "val loss did not decrease"
+        gap = val[-1] - train[-1]
+        overfit = "no strong overfitting" if gap <= 0.05 else "check overfitting"
+        lines.append(f"Convergence: {convergence}; {overfit} (val-train gap {gap:+.4f})")
+    return "\n".join(lines)
+
+
 def _checkpoint_epoch(path: Path) -> int | None:
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     epoch = checkpoint.get("epoch")
@@ -594,6 +628,9 @@ def train() -> dict:
         "grad_stats": grad_stats,
     }
     _save_json(EXPERIMENTS_DIR / "run_info.json", run_info)
+    (EXPERIMENTS_DIR / "interpretation.txt").write_text(
+        _build_interpretation(history, run_info), encoding="utf-8"
+    )
     print(
         f"training finished: best val F1 {run_info['best_val_f1']:.4f}, "
         f"epoch {run_info['best_epoch']}"
@@ -732,6 +769,12 @@ def evaluate() -> dict:
     run_info = (
         json.loads(run_info_path.read_text(encoding="utf-8")) if run_info_path.exists() else {}
     )
+    history_path = EXPERIMENTS_DIR / "history.json"
+    if history_path.exists():
+        history = json.loads(history_path.read_text(encoding="utf-8"))
+        interpretation = _build_interpretation(history, run_info)
+        interpretation += f"\nval metrics: {val_metrics}\ntest metrics: {test_metrics}"
+        (EXPERIMENTS_DIR / "interpretation.txt").write_text(interpretation, encoding="utf-8")
     final = {
         "task": "fashion_mnist_classification",
         "seed": SEED,
@@ -774,6 +817,7 @@ def evaluate() -> dict:
             "classification_report": _relative(EXPERIMENTS_DIR / "classification_report_test.txt"),
             "confusion_matrix": _relative(EXPERIMENTS_DIR / "confusion_matrix_test.png"),
             "training_curves": _relative(EXPERIMENTS_DIR / "training_curves.png"),
+            "interpretation": _relative(EXPERIMENTS_DIR / "interpretation.txt"),
             "predictions_test": _relative(EXPERIMENTS_DIR / "predictions_test.pt"),
         },
         "versions": {

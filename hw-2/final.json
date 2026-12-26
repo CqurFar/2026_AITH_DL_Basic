@@ -77,6 +77,7 @@
     "classification_report": "artifacts\\experiments\\classification_report_test.txt",
     "confusion_matrix": "artifacts\\experiments\\confusion_matrix_test.png",
     "training_curves": "artifacts\\experiments\\training_curves.png",
+    "interpretation": "artifacts\\experiments\\interpretation.txt",
     "predictions_test": "artifacts\\experiments\\predictions_test.pt"
   },
   "versions": {
