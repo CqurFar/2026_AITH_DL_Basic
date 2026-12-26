@@ -1,0 +1,90 @@
+{
+  "task": "fashion_mnist_classification",
+  "seed": 42,
+  "split": {
+    "train": 54000,
+    "val": 6000,
+    "test": 10000
+  },
+  "normalization": {
+    "mean": [
+      0.28620901703834534
+    ],
+    "std": [
+      0.35315975546836853
+    ],
+    "fitted_on": "train_split_54000"
+  },
+  "preprocessing": {
+    "augmentation": null
+  },
+  "model": {
+    "class": "FashionMNIST",
+    "params": 140458,
+    "architecture": "Conv32x2-BN-ReLU-Pool-Dropout2d-Conv64x2-BN-ReLU-Pool-Dropout2d-Conv128-BN-ReLU-GAP-Dropout-Linear10"
+  },
+  "training": {
+    "loss": "CrossEntropyLoss(label_smoothing=0.1)",
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "scheduler": "CosineAnnealingLR",
+    "max_epochs": 30,
+    "batch_size": 128,
+    "gradient_clip_val": 1.0,
+    "gradient_clip_algorithm": "norm",
+    "best_checkpoint": "artifacts\\models\\fashionmnist\\best-epoch=27-val_f1=0.9421.ckpt",
+    "best_epoch": 27,
+    "tensorboard_log_dir": "C:\\Users\\CqurFar\\Desktop\\Itmo\\\u041e\u0441\u043d\u043e\u0432\u044b \u0433\u043b\u0443\u0431\u043e\u043a\u043e\u0433\u043e \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u044f\\03. \u0417\u0430\u0434\u0430\u043d\u0438\u044f\\2026_AITH_DL_Basic\\hw-2\\artifacts\\logs\\fashionmnist\\version_0"
+  },
+  "val": {
+    "loss": 0.6430356502532959,
+    "accuracy": 0.9420000314712524,
+    "f1_macro": 0.9420611262321472,
+    "roc_auc_macro": 0.9971017241477966
+  },
+  "test": {
+    "loss": 0.6674143075942993,
+    "accuracy": 0.9326000213623047,
+    "f1_macro": 0.932479739189148,
+    "roc_auc_macro": 0.9960603713989258
+  },
+  "predictions": {
+    "train": {
+      "accuracy": 0.9716297388076782,
+      "f1_macro": 0.9716052412986755,
+      "roc_auc_macro": 0.9992179870605469
+    },
+    "val": {
+      "accuracy": 0.9420000314712524,
+      "f1_macro": 0.9420612454414368,
+      "roc_auc_macro": 0.9971016645431519
+    },
+    "test": {
+      "accuracy": 0.9325999617576599,
+      "f1_macro": 0.9324796795845032,
+      "roc_auc_macro": 0.9960603713989258
+    }
+  },
+  "artifacts": {
+    "best_checkpoint": "artifacts\\models\\fashionmnist\\best-epoch=27-val_f1=0.9421.ckpt",
+    "models_dir": "artifacts\\models",
+    "logs_dir": "artifacts\\logs",
+    "experiments_dir": "artifacts\\experiments",
+    "run_info": "artifacts\\experiments\\run_info.json",
+    "history": "artifacts\\experiments\\history.json",
+    "grad_stats": "artifacts\\experiments\\grad_stats.json",
+    "classification_report": "artifacts\\experiments\\classification_report_test.txt",
+    "confusion_matrix": "artifacts\\experiments\\confusion_matrix_test.png",
+    "training_curves": "artifacts\\experiments\\training_curves.png",
+    "predictions_test": "artifacts\\experiments\\predictions_test.pt"
+  },
+  "versions": {
+    "python": "3.13.11",
+    "torch": "2.14.1+cu130",
+    "torchvision": "0.29.1+cu130",
+    "pytorch_lightning": "2.6.6",
+    "numpy": "2.6.0",
+    "matplotlib": "3.11.2"
+  }
+}
